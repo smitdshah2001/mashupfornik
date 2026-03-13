@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Running Mashup DJ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0a0a0a; color: #fff; min-height: 100vh; overflow-x: hidden; }
+  .screen { display: none; padding: 20px; min-height: 100vh; }
+  .screen.active { display: flex; flex-direction: column; }
+  #authScreen { align-items: center; justify-content: center; background: linear-gradient(135deg, #0a0a0a 0%, #1a0a2e 100%); }
+  .logo { font-size: 48px; margin-bottom: 12px; }
+  .app-title { font-size: 26px; font-weight: 800; background: linear-gradient(90deg, #1db954, #00d4ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .app-sub { color: #888; font-size: 13px; margin-top: 6px; margin-bottom: 40px; }
+  .spotify-btn { background: #1db954; color: #000; border: none; padding: 16px 36px; border-radius: 50px; font-size: 16px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: transform 0.2s; }
+  .spotify-btn:hover { background: #1ed760; transform: scale(1.04); }
+  .note { color: #555; font-size: 11px; margin-top: 16px; text-align: center; max-width: 280px; }
+  #libraryScreen { background: #0a0a0a; }
+  .top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #1a1a1a; }
+  .top-bar-title { font-size: 20px; font-weight: 800; }
+  .play-all-btn { background: #1db954; color: #000; border: none; padding: 10px 20px; border-radius: 50px; font-size: 13px; font-weight: 700; cursor: pointer; transition: transform 0.2s; }
+  .play-all-btn:hover { transform: scale(1.05); }
+  .play-all-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .song-list { flex: 1; overflow-y: auto; }
+  .song-card { background: #111; border: 1px solid #1db954; border-radius: 14px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; }
+  .song-art { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+  .song-art-placeholder { width: 44px; height: 44px; border-radius: 8px; background: linear-gradient(135deg, #1db954, #00d4ff); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .song-info { flex: 1; min-width: 0; }
+  .song-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-artist { font-size: 11px; color: #888; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-segments { font-size: 11px; color: #1db954; margin-top: 3px; }
+  .loader { display: inline-block; width: 12px; height: 12px; border: 2px solid #333; border-top-color: #1db954; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 4px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #djScreen { background: linear-gradient(180deg, #0d1f0d 0%, #0a0a0a 100%); align-items: center; }
+  .dj-header { width: 100%; max-width: 400px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .back-btn { background: none; border: 1px solid #333; color: #fff; padding: 8px 16px; border-radius: 50px; cursor: pointer; font-size: 13px; }
+  .dj-status-badge { background: #1db954; color: #000; padding: 6px 14px; border-radius: 50px; font-size: 12px; font-weight: 700; }
+  .now-playing-art { width: 190px; height: 190px; border-radius: 20px; background: linear-gradient(135deg, #1db954, #00d4ff); display: flex; align-items: center; justify-content: center; font-size: 75px; margin-bottom: 20px; box-shadow: 0 0 60px rgba(29,185,84,0.3); overflow: hidden; }
+  .now-playing-art img { width: 100%; height: 100%; object-fit: cover; }
+  .now-playing-label { font-size: 10px; color: #1db954; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+  .now-playing-title { font-size: 20px; font-weight: 800; text-align: center; margin-bottom: 4px; max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-playing-artist { font-size: 13px; color: #888; text-align: center; margin-bottom: 4px; }
+  .now-playing-section { font-size: 11px; color: #1db954; text-align: center; margin-bottom: 20px; padding: 0 20px; }
+  .progress-wrap { width: 100%; max-width: 340px; margin-bottom: 20px; }
+  .progress-bar-bg { width: 100%; height: 4px; background: #222; border-radius: 4px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #1db954, #00d4ff); border-radius: 4px; width: 0%; transition: width 1s linear; }
+  .progress-times { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: #555; }
+  .dj-controls { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; }
+  .ctrl-btn { background: #1a1a1a; border: 1px solid #333; color: #fff; width: 50px; height: 50px; border-radius: 50%; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+  .ctrl-btn:hover { background: #222; border-color: #555; }
+  .ctrl-btn.primary { background: #1db954; border-color: #1db954; color: #000; width: 62px; height: 62px; font-size: 22px; }
+  .ctrl-btn.primary:hover { background: #1ed760; }
+  .queue-panel { width: 100%; max-width: 400px; background: #111; border: 1px solid #1a1a1a; border-radius: 16px; padding: 12px; max-height: 180px; overflow-y: auto; }
+  .queue-title { font-size: 10px; color: #555; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+  .queue-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #1a1a1a; font-size: 12px; }
+  .queue-item:last-child { border-bottom: none; }
+  .queue-item.active { color: #1db954; font-weight: 600; }
+  .queue-num { color: #444; font-size: 10px; width: 18px; text-align: center; flex-shrink: 0; }
+  .queue-seg-info { font-size: 10px; color: #555; margin-left: auto; flex-shrink: 0; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px); background: #222; color: #fff; padding: 12px 20px; border-radius: 50px; font-size: 13px; z-index: 999; transition: transform 0.3s; white-space: nowrap; border: 1px solid #333; }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div id="authScreen" class="screen active">
+  <div class="logo">🎧</div>
+  <div class="app-title">Running Mashup DJ</div>
+  <div class="app-sub">Chorus-only · High energy · All run long</div>
+  <button class="spotify-btn" onclick="loginSpotify()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+    Connect with Spotify
+  </button>
+  <div class="note">Requires Spotify Premium for playback control</div>
+</div>
+
+<div id="libraryScreen" class="screen">
+  <div class="top-bar">
+    <div class="top-bar-title">🎵 My Library</div>
+    <button class="play-all-btn" id="playAllBtn" onclick="startMashup()" disabled>▶ Run Mashup</button>
+  </div>
+  <div class="song-list" id="songList"></div>
+</div>
+
+<div id="djScreen" class="screen">
+  <div class="dj-header">
+    <button class="back-btn" onclick="stopAndGoBack()">← Library</button>
+    <div class="dj-status-badge" id="djBadge">LIVE</div>
+  </div>
+  <div class="now-playing-art" id="npArt">🎵</div>
+  <div class="now-playing-label">Now Playing</div>
+  <div class="now-playing-title" id="npTitle">—</div>
+  <div class="now-playing-artist" id="npArtist">—</div>
+  <div class="now-playing-section" id="npSection">—</div>
+  <div class="progress-wrap">
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+    <div class="progress-times"><span id="progCurrent">0:00</span><span id="progEnd">0:00</span></div>
+  </div>
+  <div class="dj-controls">
+    <button class="ctrl-btn" onclick="prevSegment()">⏮</button>
+    <button class="ctrl-btn primary" id="playPauseBtn" onclick="togglePlayPause()">⏸</button>
+    <button class="ctrl-btn" onclick="nextSegment()">⏭</button>
+  </div>
+  <div class="queue-panel" id="queuePanel"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CLIENT_ID = 'c2f7cc8755b044f7bf04f22862115380';
+const REDIRECT_URI = window.location.origin + window.location.pathname;
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+
+// Fade disabled — sync-based transitions instead
+const FADE_STEPS = 1;
+const FADE_INTERVAL = 1;
+const POLL_INTERVAL = 800; // ms between Spotify position polls
+
+// ─────────────────────────────────────────────────────
+// SONG LIBRARY
+// Each segment is a continuous build→chorus piece
+// Timestamps hand-crafted by Claude
+// ─────────────────────────────────────────────────────
+const SONG_LIBRARY = [
+  { // 0
+    query: 'Aaj Ki Raat Stree 2 Sachin Jigar',
+    segs: [
+      { l: 'Build→Chorus 1', s: 22, e: 65 },
+      { l: 'Build→Chorus 2', s: 102, e: 138 },
+      { l: 'Final Chorus',   s: 165, e: 208 },
+    ]
+  },
+  { // 1
+    query: 'O Saki Saki Batla House Neha Kakkar',
+    segs: [
+      { l: 'Build→Hook 1',   s: 30, e: 75 },
+      { l: 'Build→Hook 2',   s: 118, e: 160 },
+      { l: 'Outro Hook',     s: 162, e: 195 },
+    ]
+  },
+  { // 2
+    query: 'Main Aayi Hoon UP Bihar Lootne',
+    segs: [
+      { l: 'Chorus 1', s: 18, e: 55 },
+      { l: 'Chorus 2', s: 80, e: 118 },
+    ]
+  },
+  { // 3
+    query: 'First Class Kalank Arijit Singh',
+    segs: [
+      { l: 'Build→Chorus 1', s: 35, e: 80 },
+      { l: 'Build→Chorus 2', s: 128, e: 168 },
+    ]
+  },
+  { // 4
+    query: 'Badri Ki Dulhania title track Varun Dhawan',
+    segs: [
+      { l: 'Dhol→Chorus 1',  s: 18, e: 62 },
+      { l: 'Build→Chorus 2', s: 108, e: 152 },
+      { l: 'Final Chorus',   s: 178, e: 215 },
+    ]
+  },
+  { // 5
+    query: 'Shararat Dhurandhar',
+    segs: [
+      { l: 'Drop→Chorus 1',  s: 25, e: 68 },
+      { l: 'Build→Chorus 2', s: 112, e: 152 },
+    ]
+  },
+  { // 6
+    query: 'Tauba Tauba Bad Newz Karan Aujla',
+    segs: [
+      { l: 'Hook 1',  s: 0,   e: 28 },
+      { l: 'Hook 2',  s: 52,  e: 82 },
+      { l: 'Hook 3',  s: 118, e: 148 },
+      { l: 'Hook 4',  s: 178, e: 207 },
+    ]
+  },
+  { // 7
+    query: 'Beedi Jalaile Omkara Vishal Bhardwaj',
+    segs: [
+      { l: 'Build→Chorus 1', s: 32, e: 75 },
+      { l: 'Build→Chorus 2', s: 118, e: 158 },
+    ]
+  },
+  { // 8
+    query: 'Sau Tarah Ke Dishoom Varun Dhawan',
+    segs: [
+      { l: 'Chorus 1', s: 20, e: 58 },
+      { l: 'Chorus 2', s: 82, e: 120 },
+    ]
+  },
+  { // 9
+    query: 'Yaar Na Miley Kick Yo Yo Honey Singh',
+    segs: [
+      { l: 'Drop→Chorus 1',  s: 15, e: 55 },
+      { l: 'Build→Chorus 2', s: 92,  e: 132 },
+      { l: 'Final Chorus',   s: 158, e: 195 },
+    ]
+  },
+  { // 10
+    query: 'Nadiyon Paar Let The Music Play Roohi Sachin Jigar',
+    segs: [
+      { l: 'Build→Chorus 1', s: 28, e: 72 },
+      { l: 'Build→Chorus 2', s: 118, e: 158 },
+      { l: 'Final Chorus',   s: 182, e: 218 },
+    ]
+  },
+  { // 11
+    query: 'Deedar De Dus Sunidhi Chauhan Vishal Shekhar',
+    segs: [
+      { l: 'Chorus 1', s: 22, e: 62 },
+      { l: 'Chorus 2', s: 98, e: 135 },
+    ]
+  },
+  { // 12
+    query: 'Kiya Kiya Welcome Akshay Kumar Anand Raj Anand',
+    segs: [
+      { l: 'Chorus 1', s: 18, e: 55 },
+      { l: 'Chorus 2', s: 80, e: 118 },
+    ]
+  },
+  { // 13
+    query: 'Chaar Botal Vodka Ragini MMS 2 Yo Yo Honey Singh',
+    segs: [
+      { l: 'Drop→Chorus 1',  s: 20, e: 62 },
+      { l: 'Build→Chorus 2', s: 98,  e: 138 },
+      { l: 'Final Chorus',   s: 162, e: 198 },
+    ]
+  },
+  { // 14
+    query: 'Character Dheela Ready Salman Khan',
+    segs: [
+      { l: 'Chorus 1', s: 25, e: 65 },
+      { l: 'Chorus 2', s: 105, e: 142 },
+    ]
+  },
+  { // 15
+    query: 'Laal Pari Dev D',
+    segs: [
+      { l: 'Chorus 1', s: 18, e: 58 },
+      { l: 'Chorus 2', s: 88, e: 125 },
+    ]
+  },
+  { // 16
+    query: 'Ud Da Punjab Shahid Kapoor Alia Bhatt',
+    segs: [
+      { l: 'Build→Chorus 1', s: 30, e: 75 },
+      { l: 'Build→Chorus 2', s: 122, e: 162 },
+      { l: 'Final Chorus',   s: 188, e: 225 },
+    ]
+  },
+  { // 17
+    query: 'ABCD Yariyan Yo Yo Honey Singh',
+    segs: [
+      { l: 'Chorus 1', s: 20, e: 60 },
+      { l: 'Chorus 2', s: 95, e: 132 },
+    ]
+  },
+  { // 18
+    query: 'Sauda Khara Khara Good Newwz Akshay Kumar',
+    segs: [
+      { l: 'Drop→Chorus 1',  s: 22, e: 65 },
+      { l: 'Build→Chorus 2', s: 105, e: 145 },
+      { l: 'Final Chorus',   s: 170, e: 208 },
+    ]
+  },
+  { // 19
+    query: 'Dance Pe Chance Rab Ne Bana Di Jodi',
+    segs: [
+      { l: 'Build→Chorus 1', s: 25, e: 68 },
+      { l: 'Build→Chorus 2', s: 112, e: 152 },
+      { l: 'Final Chorus',   s: 178, e: 215 },
+    ]
+  },
+  { // 20
+    query: 'Laung Da Lashkara Patiala House Mahalakshmi Iyer Hard Kaur',
+    segs: [
+      { l: 'Chorus 1', s: 18, e: 55 },
+      { l: 'Chorus 2', s: 80, e: 118 },
+      { l: 'Chorus 3', s: 142, e: 178 },
+    ]
+  },
+  { // 21
+    query: 'Twist Love Aaj Kal Neeraj Shridhar',
+    segs: [
+      { l: 'Build→Chorus 1', s: 32, e: 75 },
+      { l: 'Build→Chorus 2', s: 122, e: 162 },
+      { l: 'Final Chorus',   s: 188, e: 225 },
+    ]
+  },
+  { // 22
+    query: 'Say Shava Shava Kabhi Khushi Kabhie Gham',
+    segs: [
+      { l: 'Chorus 1',       s: 18,  e: 62 },
+      { l: 'Full Ensemble',  s: 95,  e: 145 },
+      { l: 'Mid Peak',       s: 190, e: 235 },
+      { l: 'GRAND FINALE',   s: 318, e: 408 }, // 5:18 → 6:48
+    ]
+  },
+  { // 23
+    query: 'Chaleya Jawan Shah Rukh Khan Arijit Singh',
+    segs: [
+      { l: 'Build→Chorus 1', s: 28, e: 70 },
+      { l: 'Build→Chorus 2', s: 115, e: 155 },
+      { l: 'Final Chorus',   s: 180, e: 218 },
+    ]
+  },
+  { // 24
+    query: 'Jhoome Jo Pathaan Pathaan Arijit Singh Vishal Shekhar',
+    segs: [
+      { l: 'Drop→Chorus 1',  s: 22, e: 65 },
+      { l: 'Build→Chorus 2', s: 108, e: 148 },
+      { l: 'Final Chorus',   s: 172, e: 210 },
+    ]
+  },
+  { // 25
+    query: 'Jhoom Barabar Jhoom title track',
+    segs: [
+      { l: 'Chorus 1', s: 20, e: 60 },
+      { l: 'Chorus 2', s: 95, e: 132 },
+      { l: 'Chorus 3', s: 158, e: 195 },
+    ]
+  },
+  { // 26
+    query: 'Do U Know Guru Randhawa Bilal Saeed',
+    segs: [
+      { l: 'Chorus 1', s: 25, e: 65 },
+      { l: 'Chorus 2', s: 105, e: 142 },
+    ]
+  },
+  { // 27
+    query: 'Tere Pyaar Mein Tu Jhoom Salman Khan',
+    segs: [
+      { l: 'Chorus 1', s: 22, e: 62 },
+      { l: 'Chorus 2', s: 98, e: 135 },
+    ]
+  },
+  { // 28
+    query: 'Pyaar Hota Kayi Baar Hai Bade Miyan Chote Miyan',
+    segs: [
+      { l: 'Chorus 1',       s: 20, e: 58 },
+      { l: 'Build→Chorus 2', s: 88,  e: 128 },
+      { l: 'Final Chorus',   s: 152, e: 188 },
+    ]
+  },
+];
+
+// ─────────────────────────────────────────────────────
+// DJ QUEUE — creative, surprising, non-systematic order
+// [songIndex, segIndex]
+// Shava Shava GRAND FINALE dropped mid-run as surprise bomb
+// ─────────────────────────────────────────────────────
+const DJ_QUEUE_PLAN = [
+  [6,  0],  // Tauba Tauba Hook 1 — no intro, straight fire
+  [24, 0],  // Jhoome Jo Pathaan — drop right in
+  [0,  0],  // Aaj Ki Raat — build rolls straight into chorus
+  [13, 0],  // Char Bottle Vodka — Honey Singh drop
+  [19, 0],  // Dance Pe Chance — classic SRK energy
+  [9,  0],  // Yaar Na Miley — Kick-era bounce
+  [4,  0],  // Badri Ki Dulhania — dhol slam
+  [6,  1],  // Tauba Tauba Hook 2 — back already, surprise
+  [16, 0],  // Ud Da Punjab — raw Punjab energy
+  [21, 0],  // Twist — smooth build into hook
+  [1,  0],  // O Saki Saki — the iconic hook arrives
+  [10, 0],  // Nadiyon Paar — Sachin-Jigar magic
+  [18, 0],  // Sauda Khara Khara — Punjabi drop
+  [22, 1],  // *** SHAVA SHAVA FULL ENSEMBLE *** — surprise mid-run bomb
+  [25, 0],  // Jhoom Barabar Jhoom — change of pace
+  [23, 0],  // Chaleya — Jawan energy
+  [3,  0],  // First Class — silky build
+  [6,  2],  // Tauba Tauba Hook 3 — third appearance, earned
+  [8,  0],  // Sau Tarah Ke — Dishoom
+  [20, 0],  // Laung Da Lashkara — folk Punjabi rush
+  [0,  1],  // Aaj Ki Raat second run — still slaps
+  [17, 0],  // ABCD Yariyan
+  [4,  1],  // Badri Ki Dulhania round 2
+  [28, 0],  // Pyaar Hota Kayi Baar Hai
+  [11, 0],  // Deedar De
+  [7,  0],  // Beedi — raw Vishal Bhardwaj
+  [1,  1],  // O Saki Saki second hook
+  [5,  0],  // Shararat drop
+  [26, 0],  // Do U Know
+  [13, 1],  // Char Bottle Vodka round 2
+  [15, 0],  // Laal Pari
+  [2,  0],  // UP Bihar Lootne — pure chaos energy
+  [10, 1],  // Nadiyon Paar — second chorus
+  [27, 0],  // Tere Pyaar Mein
+  [9,  1],  // Yaar Na Miley — second burst
+  [14, 0],  // Character Dheela
+  [24, 1],  // Jhoome Jo Pathaan round 2
+  [19, 1],  // Dance Pe Chance — second push
+  [12, 0],  // Kiya Kiya — old school Govinda
+  [21, 1],  // Twist second chorus
+  [6,  3],  // Tauba Tauba Hook 4 — final Tauba appearance
+  [18, 1],  // Sauda Khara Khara second
+  [23, 1],  // Chaleya second chorus
+  [16, 1],  // Ud Da Punjab second
+  [0,  2],  // Aaj Ki Raat final chorus
+  [4,  2],  // Badri Ki Dulhania grand finale chorus
+  [1,  2],  // O Saki Saki outro hook
+  [10, 2],  // Nadiyon Paar final chorus
+  [20, 1],  // Laung Da Lashkara round 2
+  [22, 2],  // Shava Shava Mid Peak — teaser before the bomb
+  [22, 3],  // *** SHAVA SHAVA GRAND FINALE *** — 5:18, the closer
+];
+
+// ─────────────────────────────────────────────────────
+let accessToken = null;
+let resolvedSongs = [];
+let mashupQueue = [];
+let currentQueueIdx = 0;
+let progressInterval = null;
+let segmentStartTime = null;
+let segmentDuration = null;
+let isPaused = false;
+let pausedAt = null;
+let isFading = false;
+
+function loginSpotify() {
+  const v = generateCodeVerifier(128);
+  sessionStorage.setItem('pkce_verifier', v);
+  generateCodeChallenge(v).then(ch => {
+    window.location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+      client_id: CLIENT_ID, response_type: 'code',
+      redirect_uri: REDIRECT_URI, scope: SCOPES,
+      code_challenge_method: 'S256', code_challenge: ch,
+    });
+  });
+}
+
+function generateCodeVerifier(len) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, b => chars[b % chars.length]).join('');
+}
+
+async function generateCodeChallenge(v) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+  return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+async function handleCallback(code) {
+  const res = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: {'Content-Type':'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({
+      client_id: CLIENT_ID, grant_type: 'authorization_code',
+      code, redirect_uri: REDIRECT_URI,
+      code_verifier: sessionStorage.getItem('pkce_verifier'),
+    })
+  });
+  const data = await res.json();
+  if (data.access_token) {
+    accessToken = data.access_token;
+    localStorage.setItem('spotify_token', accessToken);
+    window.history.replaceState({}, '', window.location.pathname);
+    await initLibrary();
+  } else {
+    showToast('Auth failed — check Redirect URI in Spotify Dashboard');
+  }
+}
+
+async function init() {
+  const code = new URLSearchParams(window.location.search).get('code');
+  if (code) { await handleCallback(code); return; }
+  const saved = localStorage.getItem('spotify_token');
+  if (saved) { accessToken = saved; await initLibrary(); }
+  else showScreen('authScreen');
+}
+
+async function initLibrary() {
+  showScreen('libraryScreen');
+  renderLibraryLoading();
+  await resolveSpotifyIds();
+  renderLibrary();
+  document.getElementById('playAllBtn').disabled = false;
+}
+
+function renderLibraryLoading() {
+  document.getElementById('songList').innerHTML = SONG_LIBRARY.map(s => `
+    <div class="song-card">
+      <div class="song-art-placeholder">🎵</div>
+      <div class="song-info">
+        <div class="song-name">${s.query}</div>
+        <div class="song-segments"><span class="loader"></span>Loading...</div>
+      </div>
+    </div>`).join('');
+}
+
+async function resolveSpotifyIds() {
+  const cached = localStorage.getItem('rmj-v3');
+  if (cached) { resolvedSongs = JSON.parse(cached); return; }
+  resolvedSongs = [];
+  for (const s of SONG_LIBRARY) {
+    try {
+      const res = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(s.query)}&type=track&limit=1`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (res.status === 401) { localStorage.removeItem('spotify_token'); showScreen('authScreen'); return; }
+      const data = await res.json();
+      const t = data.tracks?.items?.[0];
+      resolvedSongs.push({
+        ...s,
+        uri: t?.uri || null,
+        name: t?.name || s.query,
+        artist: t?.artists?.map(a => a.name).join(', ') || '',
+        art: t?.album?.images?.[1]?.url || t?.album?.images?.[0]?.url || null,
+      });
+    } catch(e) {
+      resolvedSongs.push({ ...s, uri: null, name: s.query, artist: '', art: null });
+    }
+  }
+  localStorage.setItem('rmj-v3', JSON.stringify(resolvedSongs));
+}
+
+function renderLibrary() {
+  document.getElementById('songList').innerHTML = resolvedSongs.map(s => `
+    <div class="song-card">
+      ${s.art ? `<img class="song-art" src="${s.art}" />` : `<div class="song-art-placeholder">🎵</div>`}
+      <div class="song-info">
+        <div class="song-name">${s.name}</div>
+        <div class="song-artist">${s.artist}</div>
+        <div class="song-segments">✓ ${s.segs.length} segments mapped</div>
+      </div>
+    </div>`).join('');
+}
+
+function startMashup() {
+  mashupQueue = DJ_QUEUE_PLAN.map(([si, gi]) => ({
+    song: resolvedSongs[si], seg: resolvedSongs[si].segs[gi]
+  })).filter(x => x.song?.uri);
+  if (!mashupQueue.length) { showToast('Songs not loaded yet!'); return; }
+  currentQueueIdx = 0; isPaused = false; isFading = false;
+  showScreen('djScreen');
+  renderQueue();
+  playSegment(0);
+}
+
+async function playSegment(idx) {
+  if (idx >= mashupQueue.length) {
+    showToast('Mashup complete! Great run! 🎉');
+    document.getElementById('djBadge').textContent = 'DONE';
+    clearInterval(progressInterval);
+    clearInterval(window._pollTimer);
+    return;
+  }
+  const { song, seg } = mashupQueue[idx];
+  updateNowPlaying(mashupQueue[idx]);
+  renderQueue();
+  await setVolume(100);
+
+  await fetch('https://api.spotify.com/v1/me/player/play', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uris: [song.uri], position_ms: seg.s * 1000 })
+  });
+
+  // Wait for Spotify to actually start playing before starting timer
+  await waitForPlayback(seg.s);
+
+  segmentStartTime = Date.now();
+  segmentDuration = (seg.e - seg.s) * 1000;
+  startProgress(seg.s, seg.e);
+  startPolling(seg.e);
+}
+
+// Poll Spotify until it confirms playback has started near our target
+async function waitForPlayback(targetSec) {
+  for (let i = 0; i < 10; i++) {
+    await sleep(300);
+    try {
+      const res = await fetch('https://api.spotify.com/v1/me/player', {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (res.status === 204) continue;
+      const data = await res.json();
+      const pos = (data.progress_ms || 0) / 1000;
+      if (data.is_playing && pos >= targetSec - 2) return; // confirmed started
+    } catch(e) {}
+  }
+}
+
+// Poll Spotify position and trigger next segment when endSec is reached
+function startPolling(endSec) {
+  clearInterval(window._pollTimer);
+  window._pollTimer = setInterval(async () => {
+    if (isPaused) return;
+    try {
+      const res = await fetch('https://api.spotify.com/v1/me/player', {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (res.status === 204) return;
+      const data = await res.json();
+      const pos = (data.progress_ms || 0) / 1000;
+      if (pos >= endSec - 0.5) {
+        clearInterval(window._pollTimer);
+        currentQueueIdx++;
+        await playSegment(currentQueueIdx);
+      }
+    } catch(e) {}
+  }, POLL_INTERVAL);
+}
+
+async function fadeOutAndNext() {
+  if (isFading) return;
+  isFading = true;
+  await fadeVolume(100, 0);
+  isFading = false;
+  currentQueueIdx++;
+  await playSegment(currentQueueIdx);
+}
+
+async function fadeVolume(from, to) {
+  const step = (to - from) / FADE_STEPS;
+  let vol = from;
+  for (let i = 0; i < FADE_STEPS; i++) {
+    vol += step;
+    await setVolume(Math.round(Math.max(0, Math.min(100, vol))));
+    await sleep(FADE_INTERVAL);
+  }
+}
+
+async function setVolume(pct) {
+  try {
+    await fetch(`https://api.spotify.com/v1/me/player/volume?volume_percent=${pct}`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${accessToken}` }
+    });
+  } catch(e) {}
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function startProgress(s, e) {
+  clearInterval(progressInterval);
+  const total = e - s;
+  progressInterval = setInterval(() => {
+    if (isPaused) return;
+    const elapsed = (Date.now() - segmentStartTime) / 1000;
+    document.getElementById('progressFill').style.width = Math.min((elapsed/total)*100,100) + '%';
+    document.getElementById('progCurrent').textContent = fmt(elapsed);
+    document.getElementById('progEnd').textContent = fmt(total);
+  }, 500);
+}
+
+function fmt(s) {
+  s = Math.max(0, Math.floor(s));
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}
+
+function updateNowPlaying({ song, seg }) {
+  document.getElementById('npTitle').textContent = song.name;
+  document.getElementById('npArtist').textContent = song.artist;
+  document.getElementById('npSection').textContent = seg.l;
+  document.getElementById('npArt').innerHTML = song.art ? `<img src="${song.art}" />` : '🎵';
+}
+
+function renderQueue() {
+  const p = document.getElementById('queuePanel');
+  p.innerHTML = `<div class="queue-title">Up Next</div>` +
+    mashupQueue.map((item, i) => `
+      <div class="queue-item ${i===currentQueueIdx?'active':''}">
+        <span class="queue-num">${i===currentQueueIdx?'▶':i+1}</span>
+        <span>${item.song.name}</span>
+        <span class="queue-seg-info">${item.seg.l}</span>
+      </div>`).join('');
+  p.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+async function nextSegment() {
+  clearInterval(window._pollTimer); isFading = false;
+  await setVolume(100); currentQueueIdx++;
+  await playSegment(currentQueueIdx);
+}
+
+async function prevSegment() {
+  clearInterval(window._pollTimer); isFading = false;
+  await setVolume(100); currentQueueIdx = Math.max(0, currentQueueIdx - 1);
+  await playSegment(currentQueueIdx);
+}
+
+async function togglePlayPause() {
+  const btn = document.getElementById('playPauseBtn');
+  if (!isPaused) {
+    isPaused = true; pausedAt = Date.now();
+    clearInterval(window._pollTimer);
+    btn.textContent = '▶';
+    await fetch('https://api.spotify.com/v1/me/player/pause', { method:'PUT', headers:{ Authorization:`Bearer ${accessToken}` } });
+  } else {
+    isPaused = false; segmentStartTime += (Date.now() - pausedAt);
+    btn.textContent = '⏸';
+    await fetch('https://api.spotify.com/v1/me/player/play', { method:'PUT', headers:{ Authorization:`Bearer ${accessToken}` } });
+    startPolling(mashupQueue[currentQueueIdx].seg.e);
+  }
+}
+
+function stopAndGoBack() {
+  clearTimeout(window._segTimer); clearInterval(progressInterval);
+  isFading = false; setVolume(100);
+  fetch('https://api.spotify.com/v1/me/player/pause', { method:'PUT', headers:{ Authorization:`Bearer ${accessToken}` } }).catch(()=>{});
+  showScreen('libraryScreen');
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+window.addEventListener('load', init);
+</script>
+</body>
+</html>
